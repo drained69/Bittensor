@@ -10,8 +10,23 @@ Telegram).
 ```bash
 git clone <this repo> syndrome && cd syndrome
 pip install -r requirements.txt "bittensor>=11"
-python -m pytest -q                  # 19 tests, ~30 s
+python -m pytest -q                  # 21 tests
 ```
+
+## Rehearse locally first (no TAO needed)
+
+```bash
+docker run -d --name localnet -p 9944:9944 -p 9945:9945 \
+  ghcr.io/opentensor/subtensor-localnet:devnet-ready
+python scripts/simulate.py          # trains the demo miners' models
+python scripts/localnet_demo.py     # owner, validator, 5 miners, one full epoch
+```
+
+The newest published localnet image (July 2026) predates SDK 11.3, so run the
+demo with the matching SDK in a separate virtualenv:
+`python -m venv --system-site-packages .venv-local && .venv-local/bin/pip install bittensor==11.0.0`,
+then `.venv-local/bin/python scripts/localnet_demo.py`. The Syndrome chain
+adapter works with both SDK versions and both commitment systems.
 
 ## 1. Wallets
 

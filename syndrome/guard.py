@@ -3,7 +3,7 @@
 Miners submit ONNX graphs, not code. A model is accepted only if:
   * it uses a small whitelist of standard operators (no loops, no custom ops,
     no external data files),
-  * every MatMul/Gemm multiplies by a fixed weight tensor, so its cost is known,
+  * every MatMul/Gemm/Conv uses a fixed weight tensor, so its cost is known,
   * it has one float input of width `task.input_width` and one output.
 
 The model's compute cost is counted exactly, in multiply-accumulate operations
@@ -28,9 +28,9 @@ MAX_MODEL_BYTES = 50 * 1024 * 1024
 ALLOWED_OPS = {
     "MatMul", "Gemm", "Add", "Sub", "Mul", "Div", "Relu", "LeakyRelu", "Sigmoid", "Tanh",
     "Gelu", "Concat", "Reshape", "Flatten", "Identity", "Neg", "Clip", "Slice", "Squeeze",
-    "Unsqueeze", "Gather",
+    "Unsqueeze", "Gather", "Conv",
 }
-WEIGHTED_OPS = {"MatMul", "Gemm"}
+WEIGHTED_OPS = {"MatMul", "Gemm", "Conv"}
 
 
 class ModelRejected(ValueError):
@@ -104,9 +104,18 @@ def inspect_model(path: str | Path, task: Task) -> ModelInfo:
             if w_name not in weights:
                 raise ModelRejected(f"{node.op_type} must multiply by a fixed weight tensor")
             w = weights[w_name]
-            if w.ndim != 2:
-                raise ModelRejected(f"{node.op_type} weights must be 2-D")
-            macs += int(w.shape[0] * w.shape[1])
+            if node.op_type == "Conv":
+                out_dims = shapes.get(node.output[0])
+                if not out_dims or any(d is None for d in out_dims[2:]):
+                    raise ModelRejected("Conv output shape must be static (except batch)")
+                # Each output element costs (Cin / group) * prod(kernel) MACs; the weight
+                # tensor's shape is (Cout, Cin / group, *kernel), so it already accounts for groups.
+                macs += int(np.prod(w.shape[1:], dtype=np.int64)) * int(out_dims[1]) * \
+                    int(np.prod(out_dims[2:], dtype=np.int64))
+            else:
+                if w.ndim != 2:
+                    raise ModelRejected(f"{node.op_type} weights must be 2-D")
+                macs += int(w.shape[0] * w.shape[1])
         else:
             # Element-wise work: one operation per output element, per shot.
             out_dims = shapes.get(node.output[0])

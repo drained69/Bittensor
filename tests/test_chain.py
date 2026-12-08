@@ -22,6 +22,8 @@ class FakeClient:
         return SimpleNamespace(hash=f"0xhash{n}")
 
     def read(self, name, **kw):
+        if name == "commitment":  # legacy slot: empty in this fake
+            return None
         assert name == "channel_commitment"
         assert kw["channel"] == COMMITMENT_CHANNEL and kw["mechid"] == 0
         return self.store.get(kw["hotkey_ss58"])
@@ -69,3 +71,30 @@ def test_burn_maps_to_owner_uid():
     chain = Chain("test", 7, client=FakeClient())
     assert chain.owner_uid() == 1
     assert chain_weights({BURN_UID: 0.5, 0: 0.25, 1: 0.25}, chain.owner_uid()) == {1: 0.75, 0: 0.25}
+
+
+def test_commit_falls_back_to_legacy_slot_on_old_runtimes(monkeypatch):
+    monkeypatch.setattr(bt, "Wallet", lambda name, hotkey: SimpleNamespace(hotkey=SimpleNamespace(ss58_address="5Hot")))
+    client = FakeClient()
+
+    def old_runtime(intent, wallet):
+        raise RuntimeError("call Commitments.set_commitment_to not found in metadata")
+
+    submitted = []
+    client.execute = old_runtime
+    client.submit_call = lambda call, wallet, signer: submitted.append((call, signer)) or SimpleNamespace(
+        raise_for_failure=lambda: None)
+    Chain("test", 7, client=client).commit("w", "h", "syn1|http://h/m.json|" + "c" * 64)
+    call, signer = submitted[0]
+    assert signer == "hotkey"
+    assert "set_commitment" in str(call)
+
+
+def test_entries_read_legacy_slot_when_no_channel_commitment():
+    client = FakeClient()
+    legacy = {"hkB": SimpleNamespace(data="syn1|https://x/b.json|" + "d" * 64, block=950)}
+    channel_read = client.read
+    client.read = lambda name, **kw: (channel_read(name, **kw) if name == "channel_commitment"
+                                      else legacy.get(kw["hotkey_ss58"]))
+    entries = Chain("test", 7, client=client).entries()
+    assert {(e.uid, e.first_seen_block) for e in entries} == {(0, 900), (1, 950)}

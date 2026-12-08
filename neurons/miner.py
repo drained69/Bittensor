@@ -37,6 +37,8 @@ def main() -> None:
     ap.add_argument("--network", default="test")
     ap.add_argument("--wallet.name", dest="wallet_name", default="default")
     ap.add_argument("--wallet.hotkey", dest="wallet_hotkey", default="default")
+    ap.add_argument("--no-check", action="store_true",
+                    help="skip the local guard (only for testing that validators reject bad models)")
     a = ap.parse_args()
 
     models = {}
@@ -45,8 +47,12 @@ def main() -> None:
         url, local = rest.rsplit(":", 1)
         if task_id not in TASKS:
             raise SystemExit(f"unknown task {task_id}; choose from {list(TASKS)}")
-        info = inspect_model(local, TASKS[task_id])  # fail fast with the validator's own checks
-        print(f"{task_id}: ok, {info.num_params} params, {info.macs_per_shot} MACs/shot, sha256 {info.sha256[:12]}")
+        if a.no_check:
+            print(f"{task_id}: local checks skipped")
+        else:
+            info = inspect_model(local, TASKS[task_id])  # fail fast with the validator's own checks
+            print(f"{task_id}: ok, {info.num_params} params, {info.macs_per_shot} MACs/shot, "
+                  f"sha256 {info.sha256[:12]}")
         models[task_id] = (url, local)
 
     path, sha = write_manifest(models, a.manifest_out)

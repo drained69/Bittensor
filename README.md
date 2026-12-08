@@ -133,6 +133,27 @@ On `sc-d5`, simple MLPs do **not** beat correlated matching, so those slots burn
 needs convolutional, recurrent or transformer decoders, and that is exactly the
 research the subnet pays for.
 
+## Results: running on a real Bittensor chain
+
+`scripts/localnet_demo.py` deploys Syndrome on a local subtensor node (the
+official `subtensor-localnet` Docker image) with the same tools a testnet
+deployment uses: disk wallets, subnet creation, registration, staking,
+`neurons/miner.py` writing on-chain commitments, and `neurons/validator.py`
+downloading models over HTTP, scoring them and setting weights. The chain's own
+epoch then computes incentive:
+
+| uid | wallet | on-chain incentive |
+|---|---|---|
+| 0 | owner (burn: no progress on `sc-d5`) | 0.500 |
+| 3 | miner-lite (`sc-d3/lite` champion, −4.2% errors) | 0.325 |
+| 4 | miner-open (`sc-d3/open` champion, −6.8% errors) | 0.175 |
+| 2, 5, 6 | reference clone, copycat, cheater | 0 |
+
+On-chain incentive matches the validator's weights exactly. The chain adapter
+supports both commitment systems: per-channel commitments (current runtimes)
+and the legacy single commitment slot (older runtimes, such as the July 2026
+localnet image).
+
 The validator publishes the results as a self-contained leaderboard
 (`runs/simulation/leaderboard.html` after a simulation).
 
@@ -140,10 +161,11 @@ The validator publishes the results as a self-contained leaderboard
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                     # 19 unit, chain-adapter and end-to-end tests
+python -m pytest -q                     # 21 unit, chain-adapter and end-to-end tests
 python scripts/headroom.py              # reproduce the headroom table above
 python scripts/simulate.py --quick      # full local subnet: 6 miners, 2 epochs, ~1 min
 python scripts/simulate.py              # same, with properly trained models
+python scripts/localnet_demo.py         # deploy on a local Bittensor chain (see docs/DEPLOY.md)
 ```
 
 Train a decoder and check which categories it qualifies for:
@@ -185,10 +207,11 @@ syndrome/
   protocol.py   commitment format, manifests, downloads
   epoch.py      one validator epoch (shared by validator and simulation)
   models.py     reference residual-MLP trainer (numpy) and ONNX export
+  cnn.py        reference 3D-CNN decoder (PyTorch) with hand-built ONNX export
   leaderboard.py  self-contained HTML leaderboard from validator reports
   chain.py      Bittensor SDK adapter (v11)
 neurons/        miner.py, validator.py
-scripts/        train.py, simulate.py, headroom.py
+scripts/        train.py, train_cnn.py, simulate.py, headroom.py, localnet_demo.py
 docs/           PROPOSAL.md (checkpoint #1), DEPLOY.md (testnet guide)
 Dockerfile      validator/miner image
 ```
