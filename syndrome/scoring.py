@@ -10,8 +10,9 @@ slot:
   * The champion earns CHAMPION_SHARE of the slot. The rest goes to other
     eligible models in proportion to their improvement, which keeps
     participation worthwhile.
-  * If nobody beats the baseline, the slot's share goes to BURN_UID: emission is
-    paid only for real progress.
+  * If nobody beats the baseline, the slot's share goes to BURN_UID, which the
+    validator maps to the subnet owner's uid (burned): emission is paid only for
+    real progress.
 
 Copy defence happens before any of this. Byte-identical models count only for the
 first hotkey seen with them. A model's behavioural fingerprint is the set of
@@ -38,7 +39,7 @@ CHAMPION_MARGIN = 0.01  # challenger must remove 1 more percentage point of refe
 CHAMPION_SHARE = 0.7
 COPY_SIMILARITY = 0.95
 MIN_OVERRIDES_FOR_FINGERPRINT = 20
-BURN_UID = 0
+BURN_UID = -1  # sentinel; the validator maps it to the subnet owner's uid (the burn convention)
 
 
 def override_similarity(a: np.ndarray, b: np.ndarray) -> float:

@@ -1,0 +1,117 @@
+# Deploying Syndrome on the Bittensor testnet
+
+Commands are for `btcli` and the `bittensor` SDK **v11**. Every chain command
+takes `--network test`. You need testnet TAO for the subnet creation cost and
+registrations (ask in the Bittensor community Discord or the hackathon
+Telegram).
+
+## 0. Install
+
+```bash
+git clone <this repo> syndrome && cd syndrome
+pip install -r requirements.txt "bittensor>=11"
+python -m pytest -q                  # 19 tests, ~30 s
+```
+
+## 1. Wallets
+
+```bash
+btcli wallet create --wallet owner     --wallet-hotkey default
+btcli wallet create --wallet validator --wallet-hotkey default
+btcli wallet create --wallet miner1    --wallet-hotkey default
+btcli wallet balance --wallet owner --network test
+```
+
+## 2. Create the subnet (owner)
+
+```bash
+btcli subnets create-cost --network test
+btcli subnets create --wallet owner --network test      # note the netuid it prints
+```
+
+Register the owner hotkey on the subnet too: Syndrome burns the emission of
+slots with no progress by setting that weight on the owner's uid.
+
+```bash
+btcli subnets register --netuid <NETUID> --wallet owner --network test
+```
+
+## 3. Validator
+
+```bash
+btcli subnets register --netuid <NETUID> --wallet validator --network test
+btcli stake add --netuid <NETUID> --hotkey <VALIDATOR_HOTKEY_SS58> --amount 100 \
+  --wallet validator --network test          # stake for a validator permit
+python neurons/validator.py --netuid <NETUID> --network test \
+  --wallet.name validator --wallet.hotkey default
+```
+
+Or with Docker:
+
+```bash
+docker build -t syndrome .
+docker run -d --name syndrome-validator \
+  -v ~/.bittensor:/root/.bittensor -v $PWD/runs:/app/runs syndrome \
+  python neurons/validator.py --netuid <NETUID> --network test \
+  --wallet.name validator --wallet.hotkey default
+```
+
+Every epoch (360 blocks, about 72 minutes) the validator writes:
+
+| File | What |
+|---|---|
+| `runs/validator/reports/<block>.json` | full scoring report for that epoch |
+| `runs/validator/leaderboard.html` | public leaderboard; host it anywhere static |
+| `runs/validator/state.json` | champions and last evaluated epoch (safe to restart) |
+
+A validator needs only a CPU: evaluating 200k shots per task takes seconds.
+
+## 4. Miners
+
+```bash
+btcli subnets register --netuid <NETUID> --wallet miner1 --network test
+
+# Train (or bring your own ONNX model with the same input/output contract)
+python scripts/train.py --task sc-d3 --hidden 64 64   --out runs/miner1/sc-d3.onnx
+python scripts/train.py --task sc-d5 --hidden 256 256 --out runs/miner1/sc-d5.onnx
+
+# Write the manifest (prints the commitment string; nothing goes on chain yet)
+python neurons/miner.py \
+  --model sc-d3=https://huggingface.co/<you>/syndrome/resolve/main/sc-d3.onnx:runs/miner1/sc-d3.onnx \
+  --model sc-d5=https://huggingface.co/<you>/syndrome/resolve/main/sc-d5.onnx:runs/miner1/sc-d5.onnx \
+  --manifest-out runs/miner1/manifest.json \
+  --manifest-url https://huggingface.co/<you>/syndrome/resolve/main/manifest.json
+
+# Upload the models and manifest to the URLs above, for example:
+huggingface-cli upload <you>/syndrome runs/miner1 .
+
+# Then commit on chain (same command plus chain flags)
+python neurons/miner.py ...same --model/--manifest flags... \
+  --netuid <NETUID> --network test --wallet.name miner1 --wallet.hotkey default
+```
+
+The commitment is about 110 bytes (`syn1|<url>|<sha256>`); the chain allows 512.
+Upload *before* committing: a validator that fetches a missing file skips you for
+that epoch.
+
+## 5. Checkpoint #2 demo checklist
+
+- [ ] Subnet created on testnet; netuid recorded in the README
+- [ ] 3 validators running (owner can run one, plus two teammates or friends)
+- [ ] ~10 miners: reference clone, lite and open MLPs at a few seeds, plus
+      deliberately bad actors (copycat, tweaked copy, forbidden operator) to show
+      the defences live
+- [ ] `leaderboard.html` published and linked from the submission
+- [ ] Screenshot of `btcli subnets metagraph --netuid <NETUID> --network test`
+      showing incentive flowing to champions
+
+## Troubleshooting
+
+- **Validator logs `set_weights failed`**: the hotkey lacks a validator permit
+  (stake more) or hit the weights rate limit. The epoch is still recorded, and
+  weights are set again next epoch.
+- **Miner never appears in reports**: check the commitment with
+  `btcli commitments --help`. The manifest and model hashes must match the files
+  exactly; re-run `neurons/miner.py` after any change.
+- **Model rejected**: run `python neurons/miner.py` without `--netuid`. It
+  applies the validator's exact checks locally.

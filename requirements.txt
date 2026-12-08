@@ -1,7 +1,7 @@
 numpy>=1.26
 scipy>=1.11
 stim>=1.13
-pymatching>=2.2
+pymatching>=2.4
 onnx>=1.15
 onnxruntime>=1.17
 # Only needed to run on a real Bittensor network (not for local simulation/tests):

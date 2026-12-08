@@ -1,10 +1,11 @@
 """Task definitions: which error-correcting code, and how the hidden noise drifts.
 
 A *task* is one decoding problem miners compete on (for example the distance-3
-rotated surface code). Each evaluation round, the validator draws a fresh,
-hidden noise profile for every task from the ranges below. The reference decoder
-(PyMatching) is always built from the *nominal* calibration, which mimics real
-hardware: the noise drifts, and the decoder's calibration goes stale.
+rotated surface code). Each evaluation round, the validator draws fresh,
+hidden noise profiles for every task from the ranges below. Miners know the
+ranges but never the draw, so a model must stay accurate across the whole drift
+range instead of being tuned to one calibration. The reference decoder
+(correlated PyMatching) is built from the *nominal* calibration.
 """
 
 from __future__ import annotations
@@ -112,7 +113,18 @@ def mac_budget(task: Task, category: str) -> int:
 
 @lru_cache(maxsize=None)
 def reference_matcher(task_id: str) -> pymatching.Matching:
-    """PyMatching decoder calibrated on the nominal (stale) noise model."""
+    """Correlated PyMatching, calibrated on the nominal noise model.
+
+    This is the strongest widely available open-source matching decoder. Its
+    correlation mode alone removes ~12% of standard matching's errors at
+    distance 5, so beating it means a miner learned something matching cannot
+    represent, not just that correlations were switched on.
+    """
     task = TASKS[task_id]
     dem = task.circuit(task.nominal_noise()).detector_error_model(decompose_errors=True)
-    return pymatching.Matching.from_detector_error_model(dem)
+    return pymatching.Matching.from_detector_error_model(dem, enable_correlations=True)
+
+
+def reference_decode(task_id: str, detectors: np.ndarray) -> np.ndarray:
+    """The reference decoder's prediction for each shot (bool)."""
+    return reference_matcher(task_id).decode_batch(detectors, enable_correlations=True)[:, 0].astype(bool)

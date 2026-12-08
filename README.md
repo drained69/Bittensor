@@ -1,22 +1,40 @@
-# Syndrome: a Bittensor subnet for drift-robust quantum error correction
+# Syndrome: a Bittensor subnet for quantum error-correction decoders
 
-> An open, verifiable competition to discover better quantum error-correction
-> decoders, paying miners only for measurable progress over the state of the art.
+> An open, verifiable competition to discover quantum error-correction decoders
+> that beat the best open-source matching decoder, paying miners only for
+> statistically proven progress.
 
 ## The problem
 
 Quantum computers fail constantly. Error correction spreads one logical qubit
 over many physical qubits and measures "syndromes", parity checks that reveal
 errors. A **decoder** must turn each round of syndromes into a correction, and
-how good the decoder is directly sets how useful the machine is.
+its accuracy directly sets the logical error rate, which decides whether the
+machine is useful.
 
-The standard decoder (minimum-weight perfect matching, via PyMatching) is fast,
-but it is only as good as its noise calibration. **Real hardware noise drifts**:
-error rates move between calibrations, and different error channels drift
-independently. A decoder tuned to yesterday's calibration silently loses
-accuracy. Learned decoders can recover that loss (Google DeepMind's AlphaQubit
-showed neural decoders beating matching on real hardware data), but building
-them is expensive, closed and slow.
+The workhorse decoder is minimum-weight perfect matching (PyMatching). It is
+fast, but matching **cannot represent errors that trigger many checks at once**
+(correlated faults, such as Y errors and hook errors). Learned decoders can
+capture that structure: Google DeepMind's AlphaQubit beat matching on real
+hardware data. That research is centralised, expensive and closed.
+
+We measured where the headroom actually is on our tasks (`scripts/headroom.py`,
+640k shots per task, identical shots for every decoder):
+
+| task | standard matching | + perfect calibration | **correlated matching (our reference)** | correlated + perfect calibration |
+|---|---|---|---|---|
+| d3 | 3.86% | 3.79% | **3.87%** | 3.72% |
+| d5 | 2.75% | 2.77% | **2.35%** | 2.34% |
+
+Two lessons shaped the design:
+
+1. **Calibration drift barely hurts matching.** Even a perfect calibration buys
+   at most 0.6% on the reference. So the reference is never handicapped. Hidden
+   drift exists to stop miners overfitting one noise model, not to make the
+   baseline look bad.
+2. **The reference is correlated PyMatching**, the strongest open-source matching
+   decoder (−14% errors vs standard matching at d5). Beating it means a miner
+   learned structure matching cannot represent.
 
 ## The subnet
 
@@ -26,7 +44,7 @@ automatic referee.
 | | |
 |---|---|
 | **Miners** | Publish ONNX decoder models (no server to run) |
-| **Validators** | Simulate fresh error-correction experiments with [Stim](https://github.com/quantumlib/Stim), run every model, and score it against PyMatching |
+| **Validators** | Simulate fresh error-correction experiments with [Stim](https://github.com/quantumlib/Stim), run every model, and score it against correlated PyMatching |
 | **Ground truth** | Exact: the validator simulated the errors, so it knows the right answer for every shot |
 | **Product** | A continuously improving family of decoders, sized for real hardware budgets, plus a public benchmark |
 
@@ -40,8 +58,8 @@ automatic referee.
    derives *identical* test data, so validators reach consensus.
 3. **Simulate under drift.** For each task, the validator draws hidden noise
    profiles (base error rate and four independent channel scales) and samples
-   hundreds of thousands of shots. PyMatching always decodes with the stale,
-   nominal calibration.
+   hundreds of thousands of shots. The reference (correlated PyMatching) decodes
+   with the nominal calibration.
 4. **Evaluate in pairs.** Every model sees exactly the same shots as PyMatching.
    An exact **McNemar test** on the shots where they disagree decides whether the
    model *really* beats the baseline (p < 0.001), not by luck.
@@ -62,7 +80,7 @@ automatic referee.
 
 ### Residual design: build on the state of the art
 
-Every model receives PyMatching's prediction as an extra input. A miner can
+Every model receives the reference decoder's prediction as an extra input. A miner can
 therefore always *match* the baseline, and is paid only for what it learns on
 top. The reference miner learns *when matching is wrong*:
 
@@ -90,33 +108,40 @@ engaged. With no eligible model, the slot's share is burned.
 | `sc-d3` | rotated surface code, distance 3, 3 rounds | 24 | p ∈ [0.3%, 0.8%], channels ×0.5 to ×2 |
 | `sc-d5` | rotated surface code, distance 5, 5 rounds | 120 | p ∈ [0.2%, 0.7%], channels ×0.5 to ×2 |
 
-**Roadmap:** larger distances; correlated and leakage noise; evaluation on public
+**Roadmap:** larger distances; leakage and crosstalk noise; evaluation on public
 experimental syndrome datasets; and **decoder bounties**, where hardware teams pay
 to add their own device's noise profile as a scored task and receive the winning
 model.
 
 ## Results: local simulation
 
-`python scripts/simulate.py` (numpy-trained reference MLPs, 300k evaluation shots per task):
+`python scripts/simulate.py`: six miners, two epochs, numpy-trained reference
+MLPs, 300k evaluation shots per task, scored against **correlated** PyMatching.
+Epoch 1 / epoch 2 on fresh, independent test data:
 
-| uid | miner | `sc-d3` result | outcome |
+| uid | miner | `sc-d3` vs reference | outcome |
 |---|---|---|---|
-| 3 | residual MLP 256×256 (73k MACs) | **−8.2%** logical errors vs PyMatching (1798 wins / 867 losses) | `open` champion |
-| 2 | residual MLP 48×48 (3.8k MACs) | **−5.3%** logical errors | `lite` champion, share of `open` |
-| 1 | PyMatching clone | 0% | not paid |
+| 3 | residual MLP 256×256 (73k MACs) | **−7.1% / −7.7%** logical errors (p < 10⁻⁴⁰ both epochs) | `open` champion |
+| 2 | residual MLP 48×48 (3.8k MACs) | **−5.2% / −5.1%** (p < 10⁻²²) | `lite` champion, share of `open` |
+| 1 | reference clone | 0% | not paid |
 | 4 | byte copy of uid 3 | identical | rejected: duplicate |
 | 5 | uid 3 with tweaked weights | identical | rejected: 99.9% fingerprint overlap |
 | 6 | model with forbidden operator | n/a | rejected by guard |
 
-On `sc-d5`, the simple MLPs do **not** beat PyMatching, so those slots burn.
-That is intended: distance 5 needs better architectures (convolutional,
-recurrent, transformer), and that is exactly the research the subnet pays for.
+On `sc-d5`, simple MLPs do **not** beat correlated matching, so those slots burn
+(50% of emission in this run). That is intended: d5 is the frontier task, it
+needs convolutional, recurrent or transformer decoders, and that is exactly the
+research the subnet pays for.
+
+The validator publishes the results as a self-contained leaderboard
+(`runs/simulation/leaderboard.html` after a simulation).
 
 ## Quick start
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                     # unit and end-to-end tests
+python -m pytest -q                     # 19 unit, chain-adapter and end-to-end tests
+python scripts/headroom.py              # reproduce the headroom table above
 python scripts/simulate.py --quick      # full local subnet: 6 miners, 2 epochs, ~1 min
 python scripts/simulate.py              # same, with properly trained models
 ```
@@ -140,9 +165,13 @@ python neurons/validator.py --netuid <NETUID> --network test \
   --wallet.name validator --wallet.hotkey default
 ```
 
-The chain adapter (`syndrome/chain.py`) is written against SDK v11's
-`SetChannelCommitment`, `read("channel_commitment")` and `bt.set_weights`. It has
-**not yet been run against a live testnet**; that is the next milestone.
+Full step-by-step testnet guide (wallets, subnet creation, validator, miners,
+Docker): [`docs/DEPLOY.md`](docs/DEPLOY.md).
+
+The chain adapter (`syndrome/chain.py`) uses SDK v11's `SetChannelCommitment`,
+`read("channel_commitment")`, `block_info` and `bt.set_weights`. Its tests run
+against the SDK's real intent classes with a fake network client. It has **not
+yet been run against the live testnet**; that is the Checkpoint #2 milestone.
 
 ## Layout
 
@@ -156,8 +185,10 @@ syndrome/
   protocol.py   commitment format, manifests, downloads
   epoch.py      one validator epoch (shared by validator and simulation)
   models.py     reference residual-MLP trainer (numpy) and ONNX export
-  chain.py      Bittensor SDK adapter
+  leaderboard.py  self-contained HTML leaderboard from validator reports
+  chain.py      Bittensor SDK adapter (v11)
 neurons/        miner.py, validator.py
-scripts/        train.py, simulate.py
-docs/           PROPOSAL.md (hackathon checkpoint #1)
+scripts/        train.py, simulate.py, headroom.py
+docs/           PROPOSAL.md (checkpoint #1), DEPLOY.md (testnet guide)
+Dockerfile      validator/miner image
 ```

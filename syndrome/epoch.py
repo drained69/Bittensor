@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .data import derive_seed, generate
 from .protocol import BadCommitment, resolve
-from .scoring import RoundReport, Submission, run_round
+from .scoring import BURN_UID, RoundReport, Submission, run_round
 from .tasks import TASKS
 
 log = logging.getLogger("syndrome")
@@ -51,7 +51,7 @@ def evaluate_epoch(
     return run_round(submissions, batches, champions)
 
 
-def report_to_json(report: RoundReport, block_hash: str) -> dict:
+def report_to_json(report: RoundReport, block_hash: str, block: int | None = None) -> dict:
     rows = []
     for task_id, outs in report.outcomes.items():
         for o in outs:
@@ -69,8 +69,17 @@ def report_to_json(report: RoundReport, block_hash: str) -> dict:
                 "eligible": o.categories,
                 "rejected": o.rejected,
             })
-    return {"block_hash": block_hash, "champions": report.champions,
+    return {"block": block, "block_hash": block_hash, "champions": report.champions,
             "weights": {str(k): round(v, 6) for k, v in sorted(report.weights.items())}, "submissions": rows}
+
+
+def chain_weights(weights: dict[int, float], burn_uid: int) -> dict[int, float]:
+    """Map the burn sentinel onto a real uid (the subnet owner's) before setting weights."""
+    out: dict[int, float] = {}
+    for uid, w in weights.items():
+        key = burn_uid if uid == BURN_UID else uid
+        out[key] = out.get(key, 0.0) + w
+    return out
 
 
 def save_state(path: Path, state: dict) -> None:
@@ -103,5 +112,6 @@ def summarize(report: RoundReport) -> str:
         lines.append(f"{slot:<12} uid {c['uid']:>3}  {c['hotkey'][:16]:<16} {100 * c['improvement']:+.2f}%")
     lines.append("\n== weights ==")
     for uid, w in sorted(report.weights.items()):
-        lines.append(f"uid {uid:>3}: {w:.4f}" + ("  (burn: no progress in some slot)" if uid == 0 else ""))
+        label = "burn" if uid == BURN_UID else f"uid {uid:>3}"
+        lines.append(f"{label:>7}: {w:.4f}" + ("  (slots where nobody beat the reference)" if uid == BURN_UID else ""))
     return "\n".join(lines)

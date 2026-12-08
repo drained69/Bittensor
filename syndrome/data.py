@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .tasks import TASKS, Task, reference_matcher
+from .tasks import TASKS, Task, reference_decode
 
 
 def derive_seed(block_hash: str, task_id: str, purpose: str = "eval") -> int:
@@ -40,7 +40,6 @@ def generate(task: Task | str, seed: int, shots: int, noise_draws: int = 8) -> B
     """Sample `shots` shots, split across `noise_draws` independent hidden noise profiles."""
     task = TASKS[task] if isinstance(task, str) else task
     rng = np.random.default_rng(seed)
-    matcher = reference_matcher(task.task_id)
     per_draw = [shots // noise_draws + (1 if i < shots % noise_draws else 0) for i in range(noise_draws)]
     dets, obss = [], []
     for n in per_draw:
@@ -53,5 +52,5 @@ def generate(task: Task | str, seed: int, shots: int, noise_draws: int = 8) -> B
         obss.append(obs[:, 0])
     det = np.concatenate(dets)
     obs = np.concatenate(obss)
-    ref = matcher.decode_batch(det)[:, 0].astype(bool)
+    ref = reference_decode(task.task_id, det)
     return Batch(task_id=task.task_id, detectors=det, observable=obs, reference=ref)

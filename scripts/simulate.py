@@ -30,6 +30,7 @@ from onnx import helper
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from syndrome.epoch import Entry, evaluate_epoch, report_to_json, summarize  # noqa: E402
+from syndrome.leaderboard import write_leaderboard  # noqa: E402
 from syndrome.models import export_mlp, export_reference, train_mlp  # noqa: E402
 from syndrome.protocol import Commitment, write_manifest  # noqa: E402
 from syndrome.tasks import TASKS  # noqa: E402
@@ -100,9 +101,10 @@ def main() -> None:
                                 champions=champions, shots=shots)
         champions = report.champions
         print(summarize(report))
-        out = root / f"report-epoch{epoch}.json"
-        out.write_text(json.dumps(report_to_json(report, block_hash), indent=2))
-    print(f"\nreports written to {root}/")
+        (root / "reports").mkdir(parents=True, exist_ok=True)
+        (root / "reports" / f"{block}.json").write_text(json.dumps(report_to_json(report, block_hash, block), indent=2))
+    board = write_leaderboard(root / "reports", root / "leaderboard.html")
+    print(f"\nreports in {root}/reports/, leaderboard at {board}")
 
 
 if __name__ == "__main__":

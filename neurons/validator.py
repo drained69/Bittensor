@@ -22,7 +22,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from syndrome.epoch import DEFAULT_SHOTS, evaluate_epoch, load_state, report_to_json, save_state, summarize  # noqa: E402
+from syndrome.epoch import DEFAULT_SHOTS, chain_weights, evaluate_epoch, load_state, report_to_json, save_state, summarize  # noqa: E402
+from syndrome.leaderboard import write_leaderboard  # noqa: E402
 
 log = logging.getLogger("syndrome.validator")
 
@@ -64,15 +65,17 @@ def main() -> None:
         )
         print(summarize(report), flush=True)
         try:
-            chain.set_weights(a.wallet_name, a.wallet_hotkey, report.weights)
-        except Exception as e:  # noqa: BLE001 - keep validating; retry next epoch
-            log.error("set_weights failed: %s", e)
-        else:
-            state["champions"] = report.champions
-            state["last_epoch"] = boundary
-            save_state(state_path, state)
-        (work / "reports").mkdir(parents=True, exist_ok=True)
-        (work / "reports" / f"{boundary}.json").write_text(json.dumps(report_to_json(report, block_hash), indent=2))
+            chain.set_weights(a.wallet_name, a.wallet_hotkey, chain_weights(report.weights, chain.owner_uid()))
+        except Exception as e:  # noqa: BLE001 - one failed extrinsic must not stop validation
+            log.error("set_weights failed (will set again next epoch): %s", e)
+        # The epoch is done whether or not the extrinsic landed: never re-run the evaluation in a loop.
+        state["champions"] = report.champions
+        state["last_epoch"] = boundary
+        save_state(state_path, state)
+        reports = work / "reports"
+        reports.mkdir(parents=True, exist_ok=True)
+        (reports / f"{boundary}.json").write_text(json.dumps(report_to_json(report, block_hash, boundary), indent=2))
+        write_leaderboard(reports, work / "leaderboard.html")
         if a.once:
             return
 

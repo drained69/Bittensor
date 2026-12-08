@@ -12,6 +12,7 @@ from .epoch import Entry
 
 COMMITMENT_CHANNEL = 0
 MECHID = 0
+MAX_COMMITMENT_BYTES = 512  # raw commitment fields carry at most 512 bytes (SDK v11)
 
 
 def _bt():
@@ -27,9 +28,11 @@ class Chain:
     network: str
     netuid: int
 
+    client: object | None = None  # injectable for tests; defaults to bt.Subtensor(network)
+
     def __post_init__(self):
         self.bt = _bt()
-        self.sub = self.bt.Subtensor(self.network)
+        self.sub = self.client if self.client is not None else self.bt.Subtensor(self.network)
 
     @property
     def block(self) -> int:
@@ -40,6 +43,12 @@ class Chain:
         if info is None or not info.hash:
             raise RuntimeError(f"no hash for block {number}")
         return info.hash
+
+    def owner_uid(self) -> int:
+        """uid of the subnet owner's hotkey: weight sent there is burned. Falls back to 0."""
+        mg = self.sub.subnets.metagraph(self.netuid, commitments=False)
+        owner = getattr(mg, "owner_hotkey", None)
+        return mg.hotkeys.index(owner) if owner in mg.hotkeys else 0
 
     def entries(self) -> list[Entry]:
         """Every registered miner's Syndrome commitment, with the block it was published at."""
@@ -58,6 +67,8 @@ class Chain:
     def commit(self, wallet_name: str, hotkey_name: str, data: str) -> None:
         bt = self.bt
         wallet = bt.Wallet(wallet_name, hotkey_name)
+        if len(data.encode()) > MAX_COMMITMENT_BYTES:
+            raise ValueError(f"commitment is longer than {MAX_COMMITMENT_BYTES} bytes")
         intent = bt.SetChannelCommitment(
             netuid=self.netuid, mechid=MECHID, channel=COMMITMENT_CHANNEL,
             hotkey_ss58=wallet.hotkey.ss58_address, data=data,

@@ -167,3 +167,24 @@ def test_epoch_end_to_end_with_manifests(tmp_path, trained):
     uids = {o.submission.uid for o in report.outcomes["sc-d3"]}
     assert uids == {2}  # junk commitment skipped, late commitment waits for next epoch
     assert report.weights.get(2, 0) > 0.9
+
+
+def test_leaderboard_renders_champions_and_burn(tmp_path, trained):
+    import json
+
+    from syndrome.epoch import report_to_json
+    from syndrome.leaderboard import write_leaderboard
+    _, _, good = trained
+    manifest, sha = write_manifest({"sc-d3": (Path(good).resolve().as_uri(), good)}, tmp_path / "m.json")
+    entry = Entry(uid=2, hotkey="hk2abcdefghijk", commitment=Commitment(manifest.resolve().as_uri(), sha).encode(),
+                  first_seen_block=1)
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    for block in (360, 720):
+        bh = f"0x{block:064x}"
+        rep = evaluate_epoch([entry], bh, cutoff_block=block, cache_dir=tmp_path / "c", shots=100_000, tasks=["sc-d3"])
+        (reports / f"{block}.json").write_text(json.dumps(report_to_json(rep, bh, block)))
+    page = write_leaderboard(reports, tmp_path / "lb.html").read_text()
+    assert "Syndrome leaderboard" in page and "Epoch 2 at block 720" in page
+    assert "uid 2" in page
+    assert "No model beats the reference yet" in page  # sc-d5 had no submissions
