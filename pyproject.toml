@@ -1,0 +1,16 @@
+[project]
+name = "syndrome-subnet"
+version = "0.1.0"
+description = "Syndrome: a Bittensor subnet for discovering drift-robust quantum error-correction decoders"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.26", "scipy>=1.11", "stim>=1.13", "pymatching>=2.2", "onnx>=1.15", "onnxruntime>=1.17"]
+
+[project.optional-dependencies]
+chain = ["bittensor>=9.0"]
+dev = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["syndrome"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
