@@ -128,8 +128,10 @@ Epoch 1 / epoch 2 on fresh, independent test data:
 | 5 | uid 3 with tweaked weights | identical | rejected: 99.9% fingerprint overlap |
 | 6 | model with forbidden operator | n/a | rejected by guard |
 
-On `sc-d5`, simple MLPs do **not** beat correlated matching, so those slots burn
-(50% of emission in this run). That is intended: d5 is the frontier task, it
+On `sc-d5`, simple MLPs do **not** beat correlated matching, and neither does
+our 3D-CNN reference miner (`scripts/train_cnn.py`: 240k parameters, 4M shots,
+about 25 minutes on 4 CPU cores, −0.35% and not significant, so parity). Those
+slots burn (50% of emission in this run). That is intended: d5 is the frontier task, it
 needs convolutional, recurrent or transformer decoders, and that is exactly the
 research the subnet pays for.
 
@@ -156,6 +158,12 @@ localnet image).
 
 The validator publishes the results as a self-contained leaderboard
 (`runs/simulation/leaderboard.html` after a simulation).
+
+## Demo
+
+- **Video:** [`docs/demo/syndrome-demo.mp4`](docs/demo/syndrome-demo.mp4), 80 seconds, built from the
+  real output of the on-chain run (`scripts/make_demo_video.py`).
+- **Submission checklist:** [`docs/SUBMISSION.md`](docs/SUBMISSION.md).
 
 ## Quick start
 
@@ -211,7 +219,7 @@ syndrome/
   leaderboard.py  self-contained HTML leaderboard from validator reports
   chain.py      Bittensor SDK adapter (v11)
 neurons/        miner.py, validator.py
-scripts/        train.py, train_cnn.py, simulate.py, headroom.py, localnet_demo.py
-docs/           PROPOSAL.md (checkpoint #1), DEPLOY.md (testnet guide)
+scripts/        train.py, train_cnn.py, simulate.py, headroom.py, localnet_demo.py, make_demo_video.py
+docs/           PROPOSAL.md (checkpoint #1), DEPLOY.md (testnet guide), SUBMISSION.md, demo/
 Dockerfile      validator/miner image
 ```

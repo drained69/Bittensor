@@ -63,8 +63,14 @@ learn.
 | Reference clone | 0% | not paid |
 | Byte copy, tweaked-weights copy, forbidden operator | n/a | all rejected |
 
-On distance 5, simple MLPs do not beat correlated matching, so those slots
-burn. That is the frontier the market exists to push.
+On distance 5, neither simple MLPs nor our CPU-trained 3D CNN beat correlated
+matching (the CNN reaches parity), so those slots burn. That is the frontier the
+market exists to push.
+
+The full subnet also **runs on a real Bittensor chain** (official local subtensor
+image): subnet creation, registration, staking, on-chain commitments, validator
+weights. The chain's incentive matched the validator's weights exactly (burn
+0.500, lite champion 0.325, open champion 0.175, clone, copycat and cheater 0).
 
 ## Why Bittensor
 
@@ -89,9 +95,10 @@ reproducible from the block hash.
 
 | Phase | Deliverable |
 |---|---|
-| Now (Dec 8) | Complete codebase: tasks with hidden drift, paired McNemar evaluation, ONNX guard with exact MAC counting, scoring (copy defence, champions, burn), SDK v11 chain adapter, miner and validator, public leaderboard, local simulation, headroom study, Docker, deployment guide, 19 tests |
+| Now (Dec 8) | Complete codebase: tasks with hidden drift, paired McNemar evaluation, ONNX guard with exact MAC counting, scoring (copy defence, champions, burn), SDK v11 chain adapter, miner and validator, public leaderboard, local simulation, headroom study, Docker, deployment guide, 21 tests |
+| Also done (Dec 8) | On-chain run on a local Bittensor chain, 3D-CNN reference miner, demo video, pitch deck |
 | Checkpoint #2 (Dec 22) | Testnet: subnet registered, 3 validators and ~10 miners, live leaderboard |
-| Phase 4 (Jan 3 to 11) | Convolutional reference miner targeting d5, d7 task, demo video, pitch deck |
+| Phase 4 (Jan 3 to 11) | GPU-trained convolutional miner to beat correlated matching at d5, d7 task |
 
 ## Risks and how we handle them
 
