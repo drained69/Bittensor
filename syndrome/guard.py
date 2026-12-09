@@ -115,7 +115,12 @@ def inspect_model(path: str | Path, task: Task) -> ModelInfo:
             else:
                 if w.ndim != 2:
                     raise ModelRejected(f"{node.op_type} weights must be 2-D")
-                macs += int(w.shape[0] * w.shape[1])
+                # A MatMul on a [batch, k, n] activation applies the weights k times per shot:
+                # count every leading non-batch dimension, so reshaping cannot hide compute.
+                out_dims = shapes.get(node.output[0])
+                if not out_dims or any(d is None for d in out_dims[1:]):
+                    raise ModelRejected(f"{node.op_type} output shape must be static (except batch)")
+                macs += int(w.shape[0] * w.shape[1]) * int(np.prod(out_dims[1:-1], dtype=np.int64))
         else:
             # Element-wise work: one operation per output element, per shot.
             out_dims = shapes.get(node.output[0])

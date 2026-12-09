@@ -95,7 +95,7 @@ reproducible from the block hash.
 
 | Phase | Deliverable |
 |---|---|
-| Now (Dec 8) | Complete codebase: tasks with hidden drift, paired McNemar evaluation, ONNX guard with exact MAC counting, scoring (copy defence, champions, burn), SDK v11 chain adapter, miner and validator, public leaderboard, local simulation, headroom study, Docker, deployment guide, 21 tests |
+| Now (Dec 8) | Complete codebase: tasks with hidden drift, paired McNemar evaluation, ONNX guard with exact MAC counting, scoring (copy defence, champions, burn), SDK v11 chain adapter, miner and validator, public leaderboard, local simulation, headroom study, Docker, deployment guide, 24 tests (incl. security regressions) |
 | Also done (Dec 8) | On-chain run on a local Bittensor chain, 3D-CNN reference miner, demo video, pitch deck |
 | Checkpoint #2 (Dec 22) | Testnet: subnet registered, 3 validators and ~10 miners, live leaderboard |
 | Phase 4 (Jan 3 to 11) | GPU-trained convolutional miner to beat correlated matching at d5, d7 task |

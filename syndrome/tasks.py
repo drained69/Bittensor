@@ -11,7 +11,7 @@ range instead of being tuned to one calibration. The reference decoder
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cache
 
 import numpy as np
 import pymatching
@@ -111,7 +111,7 @@ def mac_budget(task: Task, category: str) -> int:
     raise ValueError(f"unknown category {category!r}")
 
 
-@lru_cache(maxsize=None)
+@cache
 def reference_matcher(task_id: str) -> pymatching.Matching:
     """Correlated PyMatching, calibrated on the nominal noise model.
 

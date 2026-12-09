@@ -22,7 +22,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from syndrome.epoch import DEFAULT_SHOTS, chain_weights, evaluate_epoch, load_state, report_to_json, save_state, summarize  # noqa: E402
+from syndrome.epoch import (  # noqa: E402
+    DEFAULT_SHOTS,
+    chain_weights,
+    evaluate_epoch,
+    load_state,
+    report_to_json,
+    save_state,
+    summarize,
+)
 from syndrome.leaderboard import write_leaderboard  # noqa: E402
 
 log = logging.getLogger("syndrome.validator")

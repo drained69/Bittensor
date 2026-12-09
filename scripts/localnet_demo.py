@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -24,6 +25,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
+# Local run only: models are served from a local http:// server; production validators accept https only.
+os.environ["SYNDROME_ALLOW_INSECURE_URLS"] = "1"
+
 sys.path.insert(0, str(ROOT))
 
 import bittensor as bt  # noqa: E402

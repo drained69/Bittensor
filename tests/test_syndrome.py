@@ -1,4 +1,5 @@
 import hashlib
+import json
 from pathlib import Path
 
 import numpy as np
@@ -11,7 +12,7 @@ from syndrome.epoch import Entry, evaluate_epoch
 from syndrome.evaluate import compare, predict
 from syndrome.guard import ModelRejected, inspect_model
 from syndrome.models import export_mlp, export_reference, train_mlp
-from syndrome.protocol import BadCommitment, Commitment, write_manifest
+from syndrome.protocol import BadCommitment, Commitment, resolve, write_manifest
 from syndrome.scoring import BURN_UID, Submission, override_similarity, run_round
 from syndrome.tasks import TASKS
 
@@ -90,6 +91,57 @@ def test_commitment_roundtrip_and_validation():
             Commitment.decode(bad)
 
 
+def test_production_accepts_https_only(monkeypatch):
+    monkeypatch.delenv("SYNDROME_ALLOW_INSECURE_URLS", raising=False)
+    for scheme in ("file:///etc/passwd", "http://10.0.0.1/m.json"):
+        with pytest.raises(BadCommitment, match="scheme"):
+            Commitment.decode(f"syn1|{scheme}|" + "a" * 64)
+    monkeypatch.setenv("SYNDROME_ALLOW_INSECURE_URLS", "1")
+    Commitment.decode("syn1|file:///tmp/m.json|" + "a" * 64)
+
+
+def test_cache_cannot_be_poisoned_with_another_miners_hash(tmp_path, trained, monkeypatch):
+    """An attacker claims the victim's model hash but serves garbage. The garbage must
+    not land in the cache under that hash, or the victim's model would be rejected."""
+    monkeypatch.setenv("SYNDROME_ALLOW_INSECURE_URLS", "1")
+    _, _, good = trained
+    junk = tmp_path / "junk.onnx"
+    junk.write_bytes(b"not a model")
+    victim_sha = hashlib.sha256(Path(good).read_bytes()).hexdigest()
+    cache = tmp_path / "cache"
+
+    def commit(name, url):
+        body = json.dumps({"version": 1, "models": {"sc-d3": {"url": url, "sha256": victim_sha}}})
+        m = tmp_path / f"{name}.json"
+        m.write_text(body)
+        return Commitment(m.resolve().as_uri(), hashlib.sha256(body.encode()).hexdigest()).encode()
+
+    attacker = resolve(1, "attacker", commit("a", junk.resolve().as_uri()), 10, cache)
+    assert attacker == []  # skipped: its file does not match the hash it claimed
+    assert not (cache / "models" / f"{victim_sha}.onnx").exists()
+    victim = resolve(2, "victim", commit("v", Path(good).resolve().as_uri()), 20, cache)
+    assert len(victim) == 1 and inspect_model(victim[0].model_path, D3).sha256 == victim_sha
+
+
+def test_guard_counts_matmul_applied_to_every_row(tmp_path):
+    """Reshaping the input to [batch, k, n] must not let k MatMuls count as one."""
+    k, n = 5, D3.input_width // 5
+    assert k * n == D3.input_width
+    w = helper.make_tensor("w", onnx.TensorProto.FLOAT, [n, 1000], np.zeros(n * 1000, dtype=np.float32))
+    shape = helper.make_tensor("s", onnx.TensorProto.INT64, [3], [-1, k, n])
+    shape2 = helper.make_tensor("s2", onnx.TensorProto.INT64, [2], [-1, k * 1000])
+    w2 = helper.make_tensor("w2", onnx.TensorProto.FLOAT, [k * 1000, 1], np.zeros(k * 1000, dtype=np.float32))
+    g = helper.make_graph(
+        [helper.make_node("Reshape", ["x", "s"], ["r"]), helper.make_node("MatMul", ["r", "w"], ["h"]),
+         helper.make_node("Reshape", ["h", "s2"], ["f"]), helper.make_node("MatMul", ["f", "w2"], ["y"])],
+        "g", [helper.make_tensor_value_info("x", onnx.TensorProto.FLOAT, ["b", D3.input_width])],
+        [helper.make_tensor_value_info("y", onnx.TensorProto.FLOAT, ["b", 1])], [w, shape, shape2, w2])
+    path = tmp_path / "hidden.onnx"
+    onnx.save(helper.make_model(g, opset_imports=[helper.make_opsetid("", 17)]), str(path))
+    info = inspect_model(path, D3)
+    assert info.macs_per_shot >= k * n * 1000 + k * 1000
+
+
 def test_override_similarity():
     a = np.zeros(1000, bool)
     a[:100] = True
@@ -154,7 +206,8 @@ def test_incumbent_keeps_title_unless_beaten_by_margin(tmp_path, trained, batch,
     assert run_round(subs, {"sc-d3": batch}, champions=incumbent).champions["sc-d3/open"]["uid"] == best
 
 
-def test_epoch_end_to_end_with_manifests(tmp_path, trained):
+def test_epoch_end_to_end_with_manifests(tmp_path, trained, monkeypatch):
+    monkeypatch.setenv("SYNDROME_ALLOW_INSECURE_URLS", "1")
     _, _, good = trained
     manifest, sha = write_manifest({"sc-d3": (Path(good).resolve().as_uri(), good)}, tmp_path / "m.json")
     commitment = Commitment(manifest.resolve().as_uri(), sha).encode()
@@ -169,7 +222,8 @@ def test_epoch_end_to_end_with_manifests(tmp_path, trained):
     assert report.weights.get(2, 0) > 0.9
 
 
-def test_leaderboard_renders_champions_and_burn(tmp_path, trained):
+def test_leaderboard_renders_champions_and_burn(tmp_path, trained, monkeypatch):
+    monkeypatch.setenv("SYNDROME_ALLOW_INSECURE_URLS", "1")
     import json
 
     from syndrome.epoch import report_to_json

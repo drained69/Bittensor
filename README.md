@@ -77,6 +77,9 @@ automatic referee.
 | Flip-flop the title with noise | The champion keeps the title unless beaten by a 1-point margin |
 | Ship malicious or unbounded code | Models are ONNX graphs, not code: whitelisted operators, fixed weights, no external data, 50 MB cap |
 | Game wall-clock speed | Cost is **counted exactly** (multiply-accumulates per shot), so it is deterministic across validators and maps to FPGA/ASIC budgets |
+| Hide compute by reshaping | A MatMul is charged once per row it is applied to, so a `[batch, k, n]` reshape costs k times as much |
+| Make validators fetch local or internal URLs | Validators accept `https://` only (local demos opt in to `http`/`file` explicitly) |
+| Poison the cache with a rival's hash | Downloads are stored only after their hash matches; a bad model skips that task only |
 
 ### Residual design: build on the state of the art
 
@@ -169,7 +172,7 @@ The validator publishes the results as a self-contained leaderboard
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                     # 21 unit, chain-adapter and end-to-end tests
+python -m pytest -q                     # 24 unit, chain-adapter, security and end-to-end tests
 python scripts/headroom.py              # reproduce the headroom table above
 python scripts/simulate.py --quick      # full local subnet: 6 miners, 2 epochs, ~1 min
 python scripts/simulate.py              # same, with properly trained models
@@ -202,6 +205,14 @@ The chain adapter (`syndrome/chain.py`) uses SDK v11's `SetChannelCommitment`,
 `read("channel_commitment")`, `block_info` and `bt.set_weights`. Its tests run
 against the SDK's real intent classes with a fake network client. It has **not
 yet been run against the live testnet**; that is the Checkpoint #2 milestone.
+
+## Originality and licence
+
+All code in this repository was written during the 2026 Bittensor Global
+Hackathon; it is not based on an earlier project. It builds on open-source
+libraries: Stim (circuit simulation), PyMatching (the reference decoder), ONNX
+and onnxruntime, PyTorch (CNN training only) and the Bittensor SDK.
+Released under the MIT licence (`LICENSE`).
 
 ## Layout
 

@@ -3,14 +3,17 @@
 Commands are for `btcli` and the `bittensor` SDK **v11**. Every chain command
 takes `--network test`. You need testnet TAO for the subnet creation cost and
 registrations (ask in the Bittensor community Discord or the hackathon
-Telegram).
+Telegram). Ask early: creating a subnet burns a lot of testnet TAO.
+
+Validators download models over **https only**, so miners host their files on
+an https URL such as a Hugging Face repo (step 3).
 
 ## 0. Install
 
 ```bash
 git clone <this repo> syndrome && cd syndrome
 pip install -r requirements.txt "bittensor>=11"
-python -m pytest -q                  # 21 tests
+python -m pytest -q                  # 24 tests
 ```
 
 ## Rehearse locally first (no TAO needed)

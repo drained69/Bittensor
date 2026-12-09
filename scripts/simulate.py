@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -26,6 +27,9 @@ from pathlib import Path
 import numpy as np
 import onnx
 from onnx import helper
+
+# Local run only: models are served as local file:// URLs; production validators accept https only.
+os.environ["SYNDROME_ALLOW_INSECURE_URLS"] = "1"
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
