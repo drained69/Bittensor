@@ -109,12 +109,12 @@ def main() -> None:
     netuid = total() - 1
     print(f"  netuid = {netuid}")
     execute(client, bt.StartCall(netuid=netuid), wallets["owner"], "start emissions", retries=120)
-    for name, value in [("commit_reveal_weights_enabled", False)]:
-        try:
-            execute(client, bt.SetHyperparameter(netuid=netuid, name=name, value=value), wallets["owner"], name, retries=3)
-            print(f"  {name} = {value}")
-        except Exception as e:  # noqa: BLE001
-            print(f"  could not set {name}: {str(e).splitlines()[0][:120]}")
+    # Plain weights, so incentive can be read back within one tempo. The chain refuses admin
+    # changes during its protected weights window near each epoch boundary: retry until it closes.
+    # Without this the weights stay hidden by commit-reveal and every incentive reads 0.
+    execute(client, bt.SetHyperparameter(netuid=netuid, name="commit_reveal_weights_enabled", value=False),
+            wallets["owner"], "disable commit-reveal", retries=300)
+    print("  commit_reveal_weights_enabled = False")
 
     log("register the validator and miners (the owner hotkey is registered by subnet creation)")
     for n in names[1:]:
@@ -187,6 +187,8 @@ def main() -> None:
         print(f"{r['uid']:>4}  {r['wallet']:<18} {r['incentive']:>10.4f} {r['dividends']:>10.4f}")
     (work / "chain_result.json").write_text(json.dumps({"netuid": netuid, "block": head(client), "neurons": rows}, indent=2))
     print(f"\nleaderboard: {vwork / 'leaderboard.html'}\nresult: {work / 'chain_result.json'}")
+    if not any(r["incentive"] > 0 for r in rows):
+        raise SystemExit("no incentive was paid: the weights did not reach the chain's epoch")
 
 
 if __name__ == "__main__":
