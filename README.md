@@ -171,7 +171,7 @@ The validator publishes the results as a self-contained leaderboard
 ## Quick start
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements.txt pytest
 python -m pytest -q                     # 24 unit, chain-adapter, security and end-to-end tests
 python scripts/headroom.py              # reproduce the headroom table above
 python scripts/simulate.py --quick      # full local subnet: 6 miners, 2 epochs, ~1 min

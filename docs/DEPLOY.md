@@ -12,7 +12,7 @@ an https URL such as a Hugging Face repo (step 3).
 
 ```bash
 git clone <this repo> syndrome && cd syndrome
-pip install -r requirements.txt "bittensor>=11"     # includes btcli
+pip install -r requirements.txt "bittensor>=11" pytest   # bittensor includes btcli
 python -m pytest -q                  # 24 tests
 ```
 
