@@ -12,7 +12,7 @@ an https URL such as a Hugging Face repo (step 3).
 
 ```bash
 git clone <this repo> syndrome && cd syndrome
-pip install -r requirements.txt "bittensor>=11"
+pip install -r requirements.txt "bittensor>=11"     # includes btcli
 python -m pytest -q                  # 24 tests
 ```
 
@@ -47,18 +47,26 @@ btcli subnets create-cost --network test
 btcli subnets create --wallet owner --network test      # note the netuid it prints
 ```
 
-Register the owner hotkey on the subnet too: Syndrome burns the emission of
-slots with no progress by setting that weight on the owner's uid.
+Creating the subnet registers the owner hotkey on it automatically (uid 0);
+Syndrome burns the emission of slots with no progress by setting that weight on
+the owner's uid. Then start emissions and switch to plain weights, so incentive
+shows up one epoch after the validator sets weights:
 
 ```bash
-btcli subnets register --netuid <NETUID> --wallet owner --network test
+btcli hparams check-start --netuid <NETUID> --network test   # when start is allowed
+btcli hparams start --netuid <NETUID> --wallet owner --network test
+btcli hparams set --netuid <NETUID> --name commit_reveal_weights_enabled --value false \
+  --wallet owner --network test
 ```
+
+If `hparams set` answers that admin operations are prohibited during the
+protected weights window, wait a few minutes and run it again.
 
 ## 3. Validator
 
 ```bash
 btcli subnets register --netuid <NETUID> --wallet validator --network test
-btcli stake add --netuid <NETUID> --hotkey <VALIDATOR_HOTKEY_SS58> --amount 100 \
+btcli stake add --netuid <NETUID> --hotkey <VALIDATOR_HOTKEY_SS58> --amount-tao 100 \
   --wallet validator --network test          # stake for a validator permit
 python neurons/validator.py --netuid <NETUID> --network test \
   --wallet.name validator --wallet.hotkey default
@@ -100,8 +108,9 @@ python neurons/miner.py \
   --manifest-out runs/miner1/manifest.json \
   --manifest-url https://huggingface.co/<you>/syndrome/resolve/main/manifest.json
 
-# Upload the models and manifest to the URLs above, for example:
-huggingface-cli upload <you>/syndrome runs/miner1 .
+# Upload the models and manifest to the URLs above (a public Hugging Face model repo):
+pip install -U huggingface_hub && hf auth login
+hf upload <you>/syndrome runs/miner1 .      # older huggingface_hub: huggingface-cli upload
 
 # Then commit on chain (same command plus chain flags)
 python neurons/miner.py ...same --model/--manifest flags... \
